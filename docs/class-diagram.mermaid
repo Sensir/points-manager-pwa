@@ -1,0 +1,140 @@
+classDiagram
+    %% ====== 数据模型 ======
+    class PointsTransaction {
+        +number id
+        +string user_id
+        +number amount
+        +SourceType source
+        +string? source_label
+        +string? reason
+        +string? related_id
+        +string created_at
+        +string created_by
+        +number? reversed_from
+    }
+
+    class BalanceInfo {
+        +string user_id
+        +number balance
+        +number total_earned
+        +number total_spent
+    }
+
+    class TransactionQuery {
+        +string? user_id
+        +SourceType? source
+        +number page
+        +number pageSize
+    }
+
+    class PaginatedResult~T~ {
+        +T[] data
+        +number total
+        +number page
+        +number pageSize
+    }
+
+    class EarnRequest {
+        +string user_id
+        +number amount
+        +SourceType source
+        +string? source_label
+        +string? reason
+        +string? related_id
+    }
+
+    class ManualAdjustRequest {
+        +string user_id
+        +number amount
+        +SourceType source
+        +string reason
+    }
+
+    %% ====== 枚举 ======
+    class SourceType {
+        <<enumeration>>
+        quiz
+        exam
+        praise
+        redeem
+        manual
+        migration
+    }
+
+    class PageEnum {
+        <<enumeration>>
+        DASHBOARD
+        TRANSACTIONS
+        ADD_POINTS
+        DEDUCT_POINTS
+    }
+
+    %% ====== 数据库操作层 ======
+    class PointsDb {
+        +getDb(root) Database
+        +initTable() void
+        +insertTransaction(params) PointsTransaction
+        +getBalance(user_id) BalanceInfo
+        +queryTransactions(query) PaginatedResult
+        +getTransactionById(id) PointsTransaction
+        +reverseTransaction(id, created_by) PointsTransaction
+        +getQuickReasons() QuickReason[]
+    }
+
+    class QuickReason {
+        +string source
+        +string label
+        +string reason
+        +number amount
+    }
+
+    %% ====== API 路由 ======
+    class Routes {
+        +POST /api/points/earn
+        +GET /api/points/balance
+        +GET /api/points/transactions
+        +POST /api/points/manual
+        +POST /api/points/reverse/:id
+        +GET /api/points/reasons
+    }
+
+    %% ====== 前端组件 ======
+    class Layout {
+        +string currentUser
+        +onUserChange(user_id) void
+    }
+
+    class Dashboard {
+        +BalanceInfo balanceInfo
+        +onAddPoints() void
+        +onDeductPoints() void
+        +onViewTransactions() void
+    }
+
+    class TransactionList {
+        +PointsTransaction[] transactions
+        +TransactionQuery query
+        +onPageChange(page) void
+        +onFilterChange(source) void
+        +onReverse(id) void
+    }
+
+    class TransactionDialog {
+        +boolean open
+        +string mode
+        +onSubmit(params) void
+        +onClose() void
+    }
+
+    %% ====== 关系 ======
+    TransactionQuery --> SourceType : uses
+    EarnRequest --> SourceType : uses
+    ManualAdjustRequest --> SourceType : uses
+    PointsTransaction --> SourceType : uses
+    PaginatedResult --> PointsTransaction : contains
+    PointsDb --> PointsTransaction : creates/reads
+    PointsDb --> BalanceInfo : returns
+    PointsDb --> QuickReason : provides
+    Routes --> PointsDb : calls
+    Dashboard --> BalanceInfo : displays
+    TransactionList --> TransactionQuery : uses

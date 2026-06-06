@@ -1,0 +1,61 @@
+sequenceDiagram
+    actor Quiz as chinese-quiz<br/>闯关应用
+    participant Vite as Vite Dev Server<br/>:8082
+    participant Plugin as api-plugin.js
+    participant DB as db.js
+    participant SQLite as points.db
+
+    rect rgb(227, 242, 253)
+    Note over Quiz,SQLite: 场景1: 闯关应用写入积分
+    Quiz->>Vite: POST /api/points/earn<br/>{user_id, amount: 100, source: "quiz", source_label: "语文-第3天"}
+    Vite->>Plugin: 拦截 /api/* 请求
+    Plugin->>Plugin: 解析 JSON body + 匹配路由
+    Plugin->>DB: insertTransaction({user_id: "wang_sicheng", amount: 100, source: "quiz", source_label: "语文-第3天"})
+    DB->>SQLite: INSERT INTO points_transactions<br/>(user_id, amount, source, source_label, created_by)<br/>VALUES ('wang_sicheng', 100, 'quiz', '语文-第3天', 'system')
+    SQLite-->>DB: row id = 42
+    DB-->>Plugin: {ok: true, transaction: {id: 42, ...}}
+    Plugin-->>Vite: 200 {ok: true, transaction: {...}}
+    Vite-->>Quiz: 200 OK
+    end
+
+    rect rgb(232, 245, 233)
+    Note over Quiz,SQLite: 场景2: 查询余额
+    Quiz->>Vite: GET /api/points/balance?user_id=wang_sicheng
+    Vite->>Plugin: 拦截
+    Plugin->>DB: getBalance("wang_sicheng")
+    DB->>SQLite: SELECT COALESCE(SUM(amount),0) as balance<br/>FROM points_transactions WHERE user_id='wang_sicheng'
+    SQLite-->>DB: balance = 2500
+    DB->>SQLite: SELECT COALESCE(SUM(amount),0)<br/>WHERE user_id='wang_sicheng' AND amount > 0
+    SQLite-->>DB: total_earned = 3000
+    DB->>SQLite: SELECT COALESCE(SUM(amount),0)<br/>WHERE user_id='wang_sicheng' AND amount < 0
+    SQLite-->>DB: total_spent = -500
+    DB-->>Plugin: {user_id, balance: 2500, total_earned: 3000, total_spent: 500}
+    Plugin-->>Vite: 200 {user_id, balance: 2500, ...}
+    Vite-->>Quiz: 200 OK
+    end
+
+    rect rgb(255, 243, 224)
+    Note over Quiz,SQLite: 场景3: 手动加分
+    Quiz->>Vite: POST /api/points/manual<br/>{user_id: "wang_sicheng", amount: 200, source: "praise", reason: "今天表现很好！"}
+    Vite->>Plugin: 拦截
+    Plugin->>DB: insertTransaction({user_id: "wang_sicheng", amount: 200, source: "praise", reason: "今天表现很好！", created_by: "parent"})
+    DB->>SQLite: INSERT INTO points_transactions (...)
+    SQLite-->>DB: row id = 43
+    DB-->>Plugin: {ok: true, transaction: {id: 43, amount: 200, ...}}
+    Plugin-->>Vite: 200 OK
+    Vite-->>Quiz: 200 OK
+    end
+
+    rect rgb(252, 228, 236)
+    Note over Quiz,SQLite: 场景4: 冲正
+    Quiz->>Vite: POST /api/points/reverse/42<br/>{created_by: "parent"}
+    Vite->>Plugin: 拦截 + 解析路径参数 id=42
+    Plugin->>DB: reverseTransaction(42, "parent")
+    DB->>SQLite: SELECT * FROM points_transactions WHERE id=42
+    SQLite-->>DB: {id:42, user_id:"wang_sicheng", amount:100, source:"quiz", ...}
+    DB->>SQLite: INSERT INTO points_transactions<br/>(user_id, amount:-100, source:"quiz",<br/>reason:"冲正 #42", reversed_from:42, created_by:"parent")
+    SQLite-->>DB: row id = 44
+    DB-->>Plugin: {ok: true, reversed: {id:42,...}, reversal: {id:44, amount:-100,...}}
+    Plugin-->>Vite: 200 OK
+    Vite-->>Quiz: 200 OK
+    end
